@@ -64,9 +64,8 @@ def get_end_date_cutoff():
 
 def build_experiment_snapshot() -> dict:
     return {
-        "experiment": str(getattr(cfg, "ACTIVE_EXPERIMENT", "default")),
-        "labeling_profile": str(getattr(cfg, "LABELING_PROFILE", "default")),
-        "training_profile": str(getattr(cfg, "TRAINING_PROFILE", "default")),
+        "active_model": str(getattr(cfg, "ACTIVE_MODEL", "unknown")),
+        "feature_set": str(getattr(cfg, "ACTIVE_FEATURE_SET", "") or ""),
         "labeling": {
             "horizon": int(getattr(cfg, "HORIZON", 0)),
             "tp_pct": float(getattr(cfg, "TP_PCT", 0.0)),
@@ -79,7 +78,6 @@ def build_experiment_snapshot() -> dict:
             "barrier_max_pct": float(getattr(cfg, "BARRIER_MAX_PCT", 0.0)),
         },
         "training": {
-            "disabled_feature_columns": sorted(getattr(cfg, "MANUAL_DISABLED_FEATURE_COLUMNS", [])),
             "feature_clip_enabled": bool(getattr(cfg, "ENABLE_FEATURE_CLIP", False)),
             "feature_clip_lower_q": float(getattr(cfg, "FEATURE_CLIP_LOWER_Q", 0.0)),
             "feature_clip_upper_q": float(getattr(cfg, "FEATURE_CLIP_UPPER_Q", 1.0)),
@@ -88,7 +86,17 @@ def build_experiment_snapshot() -> dict:
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Train LightGBM classifier on ETL feature tables.")
+    model_parser = argparse.ArgumentParser(add_help=False)
+    model_parser.add_argument("--model", default=cfg.ACTIVE_MODEL, help="Model config from configs/models.")
+    model_args, _ = model_parser.parse_known_args()
+    cfg.apply_model_config(model_args.model)
+    walk_forward_defaults = cfg.get_walk_forward_defaults()
+    artifact_defaults = cfg.get_artifact_defaults()
+
+    parser = argparse.ArgumentParser(
+        description="Train LightGBM classifier on ETL feature tables.",
+        parents=[model_parser],
+    )
     parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument(
         "--symbols",
@@ -96,36 +104,40 @@ def parse_args():
         default=cfg.SYMBOLS,
         help="Symbols to load, for example ETH/USDT SOL/USDT.",
     )
-    parser.add_argument("--model-name", default="lightgbm_target", help="Base filename for saved artifacts.")
-    parser.add_argument("--seed", type=int, default=42, help="Random seed.")
+    parser.add_argument(
+        "--model-name",
+        default=artifact_defaults.get("model_name", "lightgbm_target"),
+        help="Base filename for saved artifacts.",
+    )
+    parser.add_argument("--seed", type=int, default=int(getattr(cfg, "ACTIVE_MODEL_CONFIG", {}).get("training", {}).get("seed", 42)), help="Random seed.")
     parser.add_argument(
         "--n-splits",
         type=int,
-        default=5,
+        default=int(walk_forward_defaults.get("n_splits", 5)),
         help="Number of expanding-window folds for Walk-Forward Validation.",
     )
     parser.add_argument(
         "--split-mode",
         choices=["tscv", "monthly"],
-        default="tscv",
+        default=str(walk_forward_defaults.get("split_mode", "tscv")),
         help="Walk-forward split mode: tscv uses TimeSeriesSplit, monthly uses rolling calendar OOS tests.",
     )
     parser.add_argument(
         "--monthly-train-months",
         type=int,
-        default=6,
+        default=int(walk_forward_defaults.get("monthly_train_months", 6)),
         help="Training window in months for --split-mode monthly.",
     )
     parser.add_argument(
         "--monthly-window-mode",
         choices=["expanding", "rolling"],
-        default="expanding",
+        default=str(walk_forward_defaults.get("monthly_window_mode", "expanding")),
         help="Monthly WFV train mode: expanding uses all history, rolling uses only the latest train window.",
     )
     parser.add_argument(
         "--monthly-test-months",
         type=int,
-        default=1,
+        default=int(walk_forward_defaults.get("monthly_test_months", 1)),
         help="Test window size in months for --split-mode monthly.",
     )
     parser.add_argument(
@@ -240,32 +252,30 @@ def load_training_frame(db_path, symbols):
 def select_feature_columns(dataset):
     feature_columns = []
     use_symbol_feature = bool(getattr(cfg, "USE_SYMBOL_FEATURE", True))
-    disabled_feature_columns = set(getattr(cfg, "MANUAL_DISABLED_FEATURE_COLUMNS", []))
+    labeling_only_columns = set(getattr(cfg, "LABELING_ONLY_FEATURE_COLUMNS", []))
+    active_feature_set = getattr(cfg, "ACTIVE_FEATURE_SET", None)
+    allowed_model_features = None
+    if active_feature_set:
+        allowed_model_features = set(cfg.resolve_feature_set(str(active_feature_set)))
 
     for column in dataset.columns:
         if column in RESERVED_COLUMNS:
             continue
         if column in EXCLUDED_RAW_FEATURE_COLUMNS:
             continue
-        if column in disabled_feature_columns:
+        if column in labeling_only_columns:
             continue
         if column == SYMBOL_COLUMN:
             if use_symbol_feature:
                 feature_columns.append(column)
+            continue
+        if allowed_model_features is not None and column not in allowed_model_features:
             continue
         if pd.api.types.is_numeric_dtype(dataset[column]):
             feature_columns.append(column)
 
     if not feature_columns:
         raise RuntimeError("No usable feature columns found in the dataset.")
-    if disabled_feature_columns:
-        disabled_present = sorted(disabled_feature_columns.intersection(dataset.columns))
-        if disabled_present:
-            logger.info(
-                "Config disabled %s feature columns, excluding them from training: %s",
-                len(disabled_present),
-                ", ".join(disabled_present),
-            )
     return feature_columns
 
 
@@ -1279,9 +1289,8 @@ def build_train_history_entry(args, metrics, experiment_snapshot):
     return {
         "run_timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "model_name": args.model_name,
-        "experiment": experiment_snapshot["experiment"],
-        "labeling_profile": experiment_snapshot["labeling_profile"],
-        "training_profile": experiment_snapshot["training_profile"],
+        "active_model": experiment_snapshot["active_model"],
+        "feature_set": experiment_snapshot.get("feature_set") or None,
         "accuracy": float(oos_metrics["accuracy"]),
         "balanced_accuracy": float(oos_metrics["balanced_accuracy"]),
         "f1_macro": float(oos_metrics["f1_macro"]),
@@ -1384,7 +1393,7 @@ def build_recent_runs_table_lines(history, limit=10):
 
     columns = [
         ("Run", lambda item: str(item.get("run_timestamp_utc", ""))[5:16]),
-        ("Exp", lambda item: str(item.get("experiment", ""))[:18]),
+        ("Model", lambda item: str(item.get("active_model") or item.get("experiment", ""))[:18]),
         ("Acc", lambda item: format_compact_metric_value(item.get("accuracy", 0.0) * 100, percent=True, decimals=2)),
         (
             "Sig",
@@ -1596,10 +1605,9 @@ def main():
         logger.info("Loaded %s rows with %s features", len(dataset), len(feature_columns))
         logger.info("Using symbols: %s", ", ".join(args.symbols))
         logger.info(
-            "Experiment=%s | labeling_profile=%s | training_profile=%s",
-            experiment_snapshot["experiment"],
-            experiment_snapshot["labeling_profile"],
-            experiment_snapshot["training_profile"],
+            "Active model=%s | feature_set=%s",
+            experiment_snapshot["active_model"],
+            experiment_snapshot.get("feature_set") or "none",
         )
         logger.info(
             "Labeling config: horizon=%s | dynamic_barriers=%s | stop[min=%.4f max=%.4f] | tp/sl=%.2f",
@@ -1610,8 +1618,8 @@ def main():
             experiment_snapshot["labeling"]["barrier_tp_to_sl_ratio"],
         )
         logger.info(
-            "Training config: disabled_features=%s | clip=%s [%.2f%%, %.2f%%]",
-            len(experiment_snapshot["training"]["disabled_feature_columns"]),
+            "Training config: feature_set=%s | clip=%s [%.2f%%, %.2f%%]",
+            getattr(cfg, "ACTIVE_FEATURE_SET", None) or "none",
             experiment_snapshot["training"]["feature_clip_enabled"],
             experiment_snapshot["training"]["feature_clip_lower_q"] * 100,
             experiment_snapshot["training"]["feature_clip_upper_q"] * 100,

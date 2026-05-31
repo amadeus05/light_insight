@@ -1,10 +1,12 @@
 import json
 import sys
+import argparse
 from pathlib import Path
 import pandas as pd
 import numpy as np
 import joblib
 import matplotlib.pyplot as plt
+import config as cfg
 from config import *
 from src.persistence.repositories.historical_kline_repo import HistoricalKlineRepository
 
@@ -49,6 +51,54 @@ TF_MS = {
     "1d": 86_400_000,
     "1w": 604_800_000,
 }
+
+
+def apply_runtime_config() -> None:
+    global TAKER_COM, SLIPPAGE, LEVERAGE, RISK_PER_TRADE
+    global BACKTEST_SL_COOLDOWN_BARS, BACKTEST_MAX_SL_PER_DAY
+    global BACKTEST_REDUCE_RISK_AFTER_CONSECUTIVE_LOSSES, BACKTEST_REDUCED_RISK_PER_TRADE
+    global DIRECTIONAL_PROBA_THRESHOLD, BACKTEST_INITIAL_BALANCE, USE_DYNAMIC_BARRIERS
+    global BACKTEST_MAX_NEW_POSITIONS_PER_BAR, BACKTEST_MAX_OPEN_POSITIONS
+    global BACKTEST_CHARTS_DIR, EQUITY_CURVE_PATH, DEFAULT_MODEL_NAME
+    global TIMEFRAME, HTF_TIMEFRAME, SYMBOLS, DB_PATH, END_DATE, MODELS_DIR
+    global ALLOW_LONGS, ALLOW_SHORTS, MIN_SIGNAL_GAP
+
+    TAKER_COM = getattr(cfg, "TAKER_COM", TAKER_COM)
+    SLIPPAGE = getattr(cfg, "SLIPPAGE", SLIPPAGE)
+    LEVERAGE = getattr(cfg, "LEVERAGE", LEVERAGE)
+    RISK_PER_TRADE = getattr(cfg, "RISK_PER_TRADE", RISK_PER_TRADE)
+    BACKTEST_SL_COOLDOWN_BARS = int(getattr(cfg, "BACKTEST_SL_COOLDOWN_BARS", BACKTEST_SL_COOLDOWN_BARS))
+    BACKTEST_MAX_SL_PER_DAY = int(getattr(cfg, "BACKTEST_MAX_SL_PER_DAY", BACKTEST_MAX_SL_PER_DAY))
+    BACKTEST_REDUCE_RISK_AFTER_CONSECUTIVE_LOSSES = int(
+        getattr(cfg, "BACKTEST_REDUCE_RISK_AFTER_CONSECUTIVE_LOSSES", BACKTEST_REDUCE_RISK_AFTER_CONSECUTIVE_LOSSES)
+    )
+    BACKTEST_REDUCED_RISK_PER_TRADE = float(
+        getattr(cfg, "BACKTEST_REDUCED_RISK_PER_TRADE", BACKTEST_REDUCED_RISK_PER_TRADE)
+    )
+    DIRECTIONAL_PROBA_THRESHOLD = getattr(
+        cfg,
+        "DIRECTIONAL_PROBA_THRESHOLD",
+        getattr(cfg, "CONFIDENCE_THRESHOLD", DIRECTIONAL_PROBA_THRESHOLD),
+    )
+    BACKTEST_INITIAL_BALANCE = float(getattr(cfg, "BACKTEST_INITIAL_BALANCE", BACKTEST_INITIAL_BALANCE))
+    USE_DYNAMIC_BARRIERS = bool(getattr(cfg, "USE_DYNAMIC_BARRIERS", USE_DYNAMIC_BARRIERS))
+    BACKTEST_MAX_NEW_POSITIONS_PER_BAR = int(
+        getattr(cfg, "BACKTEST_MAX_NEW_POSITIONS_PER_BAR", BACKTEST_MAX_NEW_POSITIONS_PER_BAR)
+    )
+    BACKTEST_MAX_OPEN_POSITIONS = int(getattr(cfg, "BACKTEST_MAX_OPEN_POSITIONS", BACKTEST_MAX_OPEN_POSITIONS))
+    BACKTEST_CHARTS_DIR = Path(getattr(cfg, "BACKTEST_CHARTS_DIR", BACKTEST_CHARTS_DIR))
+    BACKTEST_CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+    EQUITY_CURVE_PATH = BACKTEST_CHARTS_DIR / "equity_curve.png"
+    DEFAULT_MODEL_NAME = str(cfg.get_artifact_defaults().get("model_name", DEFAULT_MODEL_NAME))
+    TIMEFRAME = getattr(cfg, "TIMEFRAME", TIMEFRAME)
+    HTF_TIMEFRAME = getattr(cfg, "HTF_TIMEFRAME", HTF_TIMEFRAME)
+    SYMBOLS = list(getattr(cfg, "SYMBOLS", SYMBOLS))
+    DB_PATH = getattr(cfg, "DB_PATH", DB_PATH)
+    END_DATE = getattr(cfg, "END_DATE", END_DATE)
+    MODELS_DIR = Path(getattr(cfg, "MODELS_DIR", MODELS_DIR))
+    ALLOW_LONGS = bool(getattr(cfg, "ALLOW_LONGS", ALLOW_LONGS))
+    ALLOW_SHORTS = bool(getattr(cfg, "ALLOW_SHORTS", ALLOW_SHORTS))
+    MIN_SIGNAL_GAP = float(getattr(cfg, "MIN_SIGNAL_GAP", MIN_SIGNAL_GAP))
 
 
 def get_end_date_cutoff():
@@ -1358,5 +1408,19 @@ def backtest(
         print(f"\nSaved chart: {output_chart_path}")
 
 
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run portfolio backtest.")
+    parser.add_argument("--model", default=cfg.ACTIVE_MODEL, help="Model config from configs/models.")
+    parser.add_argument("--model-name", default=None, help="Override artifact model name.")
+    parser.add_argument("--db-path", default=None, help="Path to parquet data directory.")
+    return parser.parse_args()
+
+
 if __name__ == "__main__":
-    backtest()
+    args = parse_args()
+    cfg.apply_model_config(args.model)
+    apply_runtime_config()
+    backtest(
+        model_name=args.model_name or DEFAULT_MODEL_NAME,
+        db_path=args.db_path,
+    )

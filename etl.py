@@ -292,9 +292,8 @@ def create_exchange_service() -> ExchangeContract:
 
 def build_labeling_snapshot() -> dict:
     return {
-        "experiment": str(getattr(cfg, "ACTIVE_EXPERIMENT", "default")),
-        "labeling_profile": str(getattr(cfg, "LABELING_PROFILE", "default")),
-        "training_profile": str(getattr(cfg, "TRAINING_PROFILE", "default")),
+        "active_model": str(getattr(cfg, "ACTIVE_MODEL", "unknown")),
+        "feature_set": str(getattr(cfg, "ACTIVE_FEATURE_SET", "") or ""),
         "horizon": int(getattr(cfg, "HORIZON", 0)),
         "use_dynamic_barriers": bool(getattr(cfg, "USE_DYNAMIC_BARRIERS", False)),
         "barrier_atr_multiplier": float(getattr(cfg, "BARRIER_ATR_MULTIPLIER", 0.0)),
@@ -489,17 +488,17 @@ def attach_open_interest_context(
     return merged
 
 
-def main() -> None:
+def main(model_name: str | None = None) -> None:
+    cfg.apply_model_config(model_name or cfg.ACTIVE_MODEL)
     exchange_service = create_exchange_service()
     repository = HistoricalKlineRepository(exchange_code=exchange_service.get_exchange_code())
     repository.init_schema()
     labeling_snapshot = build_labeling_snapshot()
 
     logger.info(
-        "Experiment=%s | labeling_profile=%s | training_profile=%s",
-        labeling_snapshot["experiment"],
-        labeling_snapshot["labeling_profile"],
-        labeling_snapshot["training_profile"],
+        "Active model=%s | feature_set=%s",
+        labeling_snapshot["active_model"],
+        labeling_snapshot.get("feature_set") or "none",
     )
     logger.info(
         "ETL labeling config: horizon=%s | dynamic_barriers=%s | stop[min=%.4f max=%.4f] | tp/sl=%.2f",
@@ -574,4 +573,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Sync market data and build feature tables.")
+    parser.add_argument("--model", default=cfg.ACTIVE_MODEL, help="Model config from configs/models.")
+    cli_args = parser.parse_args()
+    main(model_name=cli_args.model)

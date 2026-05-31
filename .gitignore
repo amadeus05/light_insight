@@ -67,8 +67,8 @@ data/
 *.sqlite
 *.sqlite3
 
-# Trained models & experiment outputs
-models/
+# Trained models & experiment outputs (repo root only)
+/models/
 !models/.gitkeep
 
 # Backtest outputs

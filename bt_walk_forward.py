@@ -13,8 +13,17 @@ from src.persistence.repositories.historical_kline_repo import HistoricalKlineRe
 
 
 def parse_args():
+    model_parser = argparse.ArgumentParser(add_help=False)
+    model_parser.add_argument("--model", default=cfg.ACTIVE_MODEL, help="Model config from configs/models.")
+    model_args, _ = model_parser.parse_known_args()
+    cfg.apply_model_config(model_args.model)
+    if hasattr(bt, "apply_runtime_config"):
+        bt.apply_runtime_config()
+    walk_forward_defaults = cfg.get_walk_forward_defaults()
+
     parser = argparse.ArgumentParser(
-        description="Run portfolio backtest using only walk-forward out-of-sample predictions."
+        description="Run portfolio backtest using only walk-forward out-of-sample predictions.",
+        parents=[model_parser],
     )
     parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument(
@@ -23,30 +32,40 @@ def parse_args():
         default=cfg.SYMBOLS,
         help="Symbols to load, for example ETH/USDT SOL/USDT.",
     )
-    parser.add_argument("--seed", type=int, default=42, help="Random seed.")
-    parser.add_argument("--n-splits", type=int, default=5, help="Number of walk-forward folds.")
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=int(getattr(cfg, "ACTIVE_MODEL_CONFIG", {}).get("training", {}).get("seed", 42)),
+        help="Random seed.",
+    )
+    parser.add_argument(
+        "--n-splits",
+        type=int,
+        default=int(walk_forward_defaults.get("n_splits", 5)),
+        help="Number of walk-forward folds.",
+    )
     parser.add_argument(
         "--split-mode",
         choices=["tscv", "monthly"],
-        default="tscv",
+        default=str(walk_forward_defaults.get("split_mode", "tscv")),
         help="Walk-forward split mode: tscv uses TimeSeriesSplit, monthly uses 1-month rolling OOS tests.",
     )
     parser.add_argument(
         "--monthly-train-months",
         type=int,
-        default=6,
+        default=int(walk_forward_defaults.get("monthly_train_months", 6)),
         help="Training window in months for --split-mode monthly.",
     )
     parser.add_argument(
         "--monthly-window-mode",
         choices=["expanding", "rolling"],
-        default="expanding",
+        default=str(walk_forward_defaults.get("monthly_window_mode", "expanding")),
         help="Monthly WFV train mode: expanding uses all history, rolling uses only the latest train window.",
     )
     parser.add_argument(
         "--monthly-test-months",
         type=int,
-        default=1,
+        default=int(walk_forward_defaults.get("monthly_test_months", 1)),
         help="Test window size in months for --split-mode monthly.",
     )
     parser.add_argument(
