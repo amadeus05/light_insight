@@ -36,7 +36,7 @@ LONG_CLASS = 2
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train LSTM on candle-sequence semi-raw inputs with walk-forward OOS.")
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument("--symbols", nargs="+", default=cfg.SYMBOLS, help="Symbols to load.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     parser.add_argument("--n-splits", type=int, default=5, help="Number of TimeSeriesSplit folds.")

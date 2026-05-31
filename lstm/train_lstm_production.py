@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train one production LSTM on all available directional samples.")
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument("--symbols", nargs="+", default=cfg.SYMBOLS, help="Symbols to load.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--sequence-length", type=int, default=lstm_cfg.SEQUENCE_LENGTH)

@@ -34,7 +34,7 @@ def parse_args():
     )
     parser.add_argument("--start-date", default=None)
     parser.add_argument("--end-date", default=None)
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database for raw/features/barriers.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory for raw/features/barriers.")
     return parser.parse_args()
 
 

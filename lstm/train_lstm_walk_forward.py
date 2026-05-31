@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train standalone LSTM with walk-forward OOS backtest.")
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument("--symbols", nargs="+", default=cfg.SYMBOLS, help="Symbols to load.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     parser.add_argument("--n-splits", type=int, default=5, help="Number of TimeSeriesSplit folds.")

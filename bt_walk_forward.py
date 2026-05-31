@@ -16,7 +16,7 @@ def parse_args():
     parser = argparse.ArgumentParser(
         description="Run portfolio backtest using only walk-forward out-of-sample predictions."
     )
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument(
         "--symbols",
         nargs="+",

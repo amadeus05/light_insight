@@ -23,7 +23,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 # --- BASE ---
-DB_PATH = str(_env_str("DB_PATH", "./data/market_data.db"))
+DB_PATH = str(_env_str("DB_PATH", "./data"))
 SYMBOLS = [
     "BTC/USDT",
     "BNB/USDT",

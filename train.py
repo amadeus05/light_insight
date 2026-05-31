@@ -89,7 +89,7 @@ def build_experiment_snapshot() -> dict:
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Train LightGBM classifier on ETL feature tables.")
-    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to SQLite database.")
+    parser.add_argument("--db-path", default=cfg.DB_PATH, help="Path to parquet data directory.")
     parser.add_argument(
         "--symbols",
         nargs="+",
