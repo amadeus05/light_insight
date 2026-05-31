@@ -1,0 +1,58 @@
+# Normalize line endings (LF in repo; Git handles checkout on Windows)
+* text=auto eol=lf
+
+# Source code
+*.py      text diff=python
+*.pyi     text diff=python
+*.pyx     text diff=python
+
+# Config & data formats (text)
+*.json    text
+*.jsonl   text
+*.yaml    text
+*.yml     text
+*.toml    text
+*.ini     text
+*.cfg     text
+*.md      text diff=markdown
+*.txt     text
+*.csv     text
+
+# Shell scripts
+*.sh      text eol=lf
+*.bash    text eol=lf
+
+# Windows scripts (keep CRLF)
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.ps1     text eol=crlf
+
+# Binary artifacts (do not diff or merge as text)
+*.db      binary
+*.sqlite  binary
+*.sqlite3 binary
+*.pt      binary
+*.pth     binary
+*.onnx    binary
+*.h5      binary
+*.hdf5    binary
+*.pkl     binary
+*.pickle  binary
+*.joblib  binary
+*.npy     binary
+*.npz     binary
+*.parquet binary
+*.feather binary
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.webp    binary
+*.ico     binary
+*.pdf     binary
+*.zip     binary
+*.7z      binary
+
+# Linguist: generated / cache (exclude from language stats)
+__pycache__/ linguist-generated=true
+*.py[cod]    linguist-generated=true
